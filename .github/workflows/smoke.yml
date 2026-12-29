@@ -1,0 +1,25 @@
+# run by hand to check the repo secret actually works, ci never needs a key
+name: smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: prompt to send
+        required: false
+        default: "Reply with exactly: pipeline ok"
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m agentjudge.llm "$PROMPT"
+        env:
+          # through env so quotes in the input can't turn into shell commands
+          PROMPT: ${{ inputs.prompt }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

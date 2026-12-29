@@ -1,0 +1,40 @@
+{"id": "t001", "category": "explain", "prompt": "Explain how HTTPS keeps a login password private, covering the TLS handshake, certificates and what an eavesdropper on the same Wi-Fi can still see."}
+{"id": "t002", "category": "explain", "prompt": "Explain how a hash map handles collisions, comparing chaining and open addressing, and say what happens to lookup time as the table fills up."}
+{"id": "t003", "category": "explain", "prompt": "Explain how compound interest works, with a worked example of $1,000 at 5% a year for 3 years compounded yearly versus monthly."}
+{"id": "t004", "category": "explain", "prompt": "Explain what a database index is, how a B-tree index speeds up a lookup, and why adding indexes can slow down writes."}
+{"id": "t005", "category": "explain", "prompt": "Explain how vaccines train the immune system, covering antigens, memory cells and why some vaccines need booster doses."}
+{"id": "t006", "category": "explain", "prompt": "Explain how a CPU cache works, covering cache lines, hits and misses, and why looping over a 2D array row by row is faster than column by column in C."}
+{"id": "t007", "category": "explain", "prompt": "Explain how DNS turns a domain name into an IP address, covering the resolver, root servers, TLD servers and caching with TTLs."}
+{"id": "t008", "category": "explain", "prompt": "Explain how a central bank raising interest rates is meant to slow inflation, covering borrowing costs, spending and the job market."}
+{"id": "t009", "category": "explain", "prompt": "Explain how git stores history, covering commits, trees, blobs and what a branch actually is."}
+{"id": "t010", "category": "explain", "prompt": "Explain how photosynthesis turns light into stored energy, covering the light-dependent reactions, the Calvin cycle and where the released oxygen comes from."}
+{"id": "t011", "category": "compare", "prompt": "Compare SQL and NoSQL databases for an online shop: data model, consistency, scaling, and which parts of the shop suit each."}
+{"id": "t012", "category": "compare", "prompt": "Compare REST and GraphQL APIs for a mobile app: number of requests, caching, versioning and error handling."}
+{"id": "t013", "category": "compare", "prompt": "Compare renting and buying a home for a young couple: upfront costs, monthly costs, flexibility and risk."}
+{"id": "t014", "category": "compare", "prompt": "Compare Python lists, tuples and sets: mutability, ordering, lookup speed and one good use case for each."}
+{"id": "t015", "category": "compare", "prompt": "Compare threads, processes and async/await in Python for I/O-heavy and CPU-heavy work, including the role of the GIL."}
+{"id": "t016", "category": "compare", "prompt": "Compare index funds and picking individual stocks for a beginner investor: fees, diversification, time needed and typical outcomes."}
+{"id": "t017", "category": "compare", "prompt": "Compare unit tests, integration tests and end-to-end tests: what each catches, speed, flakiness and a sensible mix for a small web app."}
+{"id": "t018", "category": "compare", "prompt": "Compare TCP and UDP: connection setup, reliability, ordering, and which one video calls, file downloads and online games use and why."}
+{"id": "t019", "category": "compare", "prompt": "Compare precision and recall for a spam filter and for a cancer screening test, and explain which matters more in each case."}
+{"id": "t020", "category": "compare", "prompt": "Compare a monolith and microservices for a 5-person startup: deployment, debugging, team size and when it would make sense to switch."}
+{"id": "t021", "category": "plan", "prompt": "Plan a 4-week study schedule for a university student learning SQL from zero to writing joins, group-bys and window functions."}
+{"id": "t022", "category": "plan", "prompt": "Plan a launch-day checklist for a small mobile app: before, during and after release."}
+{"id": "t023", "category": "plan", "prompt": "Plan the move of a small company's on-premise file server to cloud storage, covering inventory, permissions, cutover and rollback."}
+{"id": "t024", "category": "plan", "prompt": "Plan a 12-week running program for a beginner aiming to finish a 10 km race, with a weekly structure and rest days."}
+{"id": "t025", "category": "plan", "prompt": "Plan an A/B test for a new checkout button on an e-commerce site: hypothesis, primary metric, sample size reasoning, duration and what could go wrong."}
+{"id": "t026", "category": "plan", "prompt": "Plan an on-call rotation for a team of 6 engineers supporting a service across two time zones, covering handovers, escalation and burnout."}
+{"id": "t027", "category": "plan", "prompt": "Plan a weekly meal-prep routine for a student on a tight budget with no oven, covering shopping, cooking day and storage."}
+{"id": "t028", "category": "plan", "prompt": "Plan how to clean and analyse a messy CSV of 50,000 customer orders in pandas: loading, checking types, duplicates, missing values and a first summary."}
+{"id": "t029", "category": "plan", "prompt": "Plan a 6-week interview prep schedule for a final-year student applying for software internships: data structures, practice problems, mock interviews and behavioural stories."}
+{"id": "t030", "category": "plan", "prompt": "Plan the rollout of a risky change to a payments service behind a feature flag: stages, monitoring, kill switch and cleanup."}
+{"id": "t031", "category": "diagnose", "prompt": "A web page that loaded in 1 second now takes 8 seconds after a release. List the likely causes across frontend, backend and database, and the order you would check them in."}
+{"id": "t032", "category": "diagnose", "prompt": "A nightly data pipeline that finished at 2am for months now finishes at 7am. Lay out how to find the cause, covering data volume, slow queries, resource limits and upstream delays."}
+{"id": "t033", "category": "diagnose", "prompt": "A Python script runs out of memory reading a 20 GB log file. Explain why and give three ways to fix it."}
+{"id": "t034", "category": "diagnose", "prompt": "A machine learning model scored 95% accuracy in testing but performs badly in production. Give the likely causes, covering data leakage, distribution shift and class imbalance, and how to check each."}
+{"id": "t035", "category": "diagnose", "prompt": "Users are randomly logged out of a web app that runs on several servers behind a load balancer. Explain the likely causes and fixes."}
+{"id": "t036", "category": "diagnose", "prompt": "A team's unit tests pass locally but fail at random in CI. List the common causes of flaky tests and how to track each one down."}
+{"id": "t037", "category": "diagnose", "prompt": "A home Wi-Fi network is slow only in the evenings. Walk through how to tell whether the router, interference, one device or the internet provider is to blame."}
+{"id": "t038", "category": "diagnose", "prompt": "A SQL query that joins orders to customers returns more rows than there are orders. Explain the likely causes and how to fix the query."}
+{"id": "t039", "category": "diagnose", "prompt": "An email newsletter's open rate fell from 30% to 12% in one month. List the possible causes, covering deliverability, tracking changes and the audience, and how to check each."}
+{"id": "t040", "category": "diagnose", "prompt": "A small online shop's monthly revenue dropped 20% while traffic stayed flat. Break down where to look in the funnel and what data to pull."}
