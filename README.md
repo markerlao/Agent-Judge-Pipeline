@@ -2,7 +2,7 @@
 
 A LangGraph pipeline where a planner splits a task into parts, workers answer the parts in parallel, and a judge scores the final answer. Later I break workers on purpose (0%, 20% and 40% of calls fail) to see how much of the work still gets done with retries and fallbacks, and I check the judge against my own labels.
 
-Status: day 1 of 5. So far there's the Gemini client, the task set and CI. The graph itself starts on day 2.
+Status: day 2 of 5. The planner and parallel workers run as a LangGraph graph. The judge comes on day 3 and failure injection on day 4.
 
 ## Tasks
 
@@ -24,6 +24,43 @@ Most tasks name the parts the answer should cover, so the planner has something 
 `agentjudge/llm.py` wraps Gemini 3.5 Flash-Lite (the same client as my RAG-Search-Eval repo). Every call records input, output and thinking tokens plus seconds, so cost and latency per task can be reported later. It retries rate limits and server errors and gives up straight away on other 4xx errors. `generate_json` pulls JSON out of a reply even when the model wraps it in a code fence or adds a sentence around it, because the planner and judge will both answer in JSON.
 
 Tests use a fake client, so CI never needs a key.
+
+## The graph
+
+```mermaid
+flowchart LR
+    S([task]) --> P[planner]
+    P -- Send x N --> W1[worker 1]
+    P -- Send x N --> W2[worker 2]
+    P -- Send x N --> W3[worker ...]
+    W1 --> Y[synthesizer]
+    W2 --> Y
+    W3 --> Y
+    Y --> E([answer])
+```
+
+`agentjudge/graph.py` has three nodes.
+
+The planner asks Gemini to split the task into 2 to 5 parts, each with a title and an instruction, as JSON. If the JSON is broken or has fewer than 2 usable parts, the task goes to one worker as a single "Answer" part and the run is marked `plan_ok: false`. More than 5 parts get cut to the first 5.
+
+Workers get started with LangGraph's `Send`, one per part, and run at the same time (up to 5 at once). Each worker sees the whole task and the list of all part titles, so it knows what the others cover, and writes only its own part in at most 150 words. A worker that errors or returns nothing is recorded as failed and the run carries on without that section. Retries and fallbacks come on day 4.
+
+The synthesizer puts the sections back in plan order under `##` headings. It doesn't call the LLM. Stitching is cheap to do in code, and the judge will score what the sections say.
+
+Workers run in threads and share one client, so every node keeps its own token counts and seconds in the graph state instead of reading the client's last call. That gives tokens, cost and LLM calls per task.
+
+## Running the pipeline
+
+```
+export GEMINI_API_KEY=...
+python -m agentjudge.run --tasks t001,t002
+python -m agentjudge.run --limit 5
+python -m agentjudge.run            # all 40
+```
+
+It prints one line per task (parts done, seconds, cost) and writes every run to `results/pipeline_runs.jsonl` and the totals to `results/pipeline_summary.json`. If the planner call fails for one task, that task is logged as an error and the rest still run. If every task fails (a bad key, say), the command exits with an error so nothing gets committed.
+
+The `pipeline` workflow (Actions tab, run by hand) runs it with the repo secret and commits the two results files.
 
 ## Run it
 
@@ -58,4 +95,6 @@ Built with AI coding assistance. The design decisions below are mine.
 - Why fix the task set before the first run?
 - Why ask the planner and judge for JSON, and what should happen when the JSON is broken?
 - Why only retry 429 and 5xx errors?
+- Why join the sections in code instead of asking the LLM to write the final answer?
+- What should happen when the planner returns a bad plan? Is one worker on the whole task the right fallback?
 -->

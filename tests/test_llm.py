@@ -174,3 +174,20 @@ def test_main_prints_text_and_stats(monkeypatch, capsys):
     assert text == "pipeline ok"
     assert stats.startswith("model=some-model input_tokens=12 output_tokens=5 thinking_tokens=0 ")
     assert re.search(r" seconds=\d+\.\d\d cost_usd=0\.000016$", stats)
+
+
+def test_generate_call_returns_its_own_stats():
+    usage = SimpleNamespace(prompt_token_count=7, candidates_token_count=3, thoughts_token_count=0)
+    llm = GeminiClient(client=FakeClient("answer", usage))
+    text, call = llm.generate_call("question")
+    assert text == "answer"
+    assert call["input_tokens"] == 7
+    assert call is llm.calls[0]
+
+
+@pytest.mark.parametrize("text, parsed", [('{"a": 1}', {"a": 1}), ("{broken", None)])
+def test_generate_json_call(text, parsed):
+    llm = GeminiClient(client=FakeClient(text))
+    result, call = llm.generate_json_call("question")
+    assert result == parsed
+    assert llm.calls == [call]
