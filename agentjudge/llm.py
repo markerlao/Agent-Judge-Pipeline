@@ -60,6 +60,12 @@ class GeminiClient:
         self.calls = []
 
     def generate(self, prompt):
+        text, _ = self.generate_call(prompt)
+        return text
+
+    def generate_call(self, prompt):
+        # hands the stats back with the text because workers share one client across threads,
+        # so calls[-1] could be someone else's call
         attempt = 0
         while True:
             start = time.perf_counter()
@@ -77,18 +83,25 @@ class GeminiClient:
         seconds = time.perf_counter() - start
 
         usage = response.usage_metadata
-        self.calls.append(
-            {
-                "input_tokens": getattr(usage, "prompt_token_count", None) or 0,
-                "output_tokens": getattr(usage, "candidates_token_count", None) or 0,
-                "thinking_tokens": getattr(usage, "thoughts_token_count", None) or 0,
-                "seconds": seconds,
-            }
-        )
-        return response.text or ""
+        call = {
+            "input_tokens": getattr(usage, "prompt_token_count", None) or 0,
+            "output_tokens": getattr(usage, "candidates_token_count", None) or 0,
+            "thinking_tokens": getattr(usage, "thoughts_token_count", None) or 0,
+            "seconds": seconds,
+        }
+        self.calls.append(call)
+        return response.text or "", call
 
     def generate_json(self, prompt):
         return parse_json(self.generate(prompt))
+
+    def generate_json_call(self, prompt):
+        text, call = self.generate_call(prompt)
+        # None instead of raising on bad json, the tokens were still spent and need counting
+        try:
+            return parse_json(text), call
+        except ValueError:
+            return None, call
 
     def total_cost(self):
         total = 0
