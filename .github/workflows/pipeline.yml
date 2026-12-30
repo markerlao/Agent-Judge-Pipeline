@@ -1,0 +1,34 @@
+# run by hand, runs the pipeline with the real key and commits the results
+name: pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: how many tasks to run
+        required: false
+        default: "40"
+
+permissions:
+  contents: write
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m agentjudge.run --limit "$LIMIT"
+        env:
+          # through env so the input can't turn into shell commands
+          LIMIT: ${{ inputs.limit }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - name: commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results/pipeline_runs.jsonl results/pipeline_summary.json
+          git diff --cached --quiet || (git commit -m "add pipeline run results" && git push)
