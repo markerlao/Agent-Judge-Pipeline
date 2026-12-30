@@ -1,0 +1,45 @@
+{
+  "tasks": 40,
+  "tasks_errored": 0,
+  "plan_fallbacks": 1,
+  "parts_mean": 3.02,
+  "parts_min": 1,
+  "parts_max": 4,
+  "parts_hist": {
+    "1": 1,
+    "2": 8,
+    "3": 20,
+    "4": 11
+  },
+  "worker_calls": 121,
+  "worker_failures": 0,
+  "all_parts_done": 40,
+  "seconds_median": 10.97,
+  "seconds_p95": 69.91,
+  "cost_total_usd": 0.068052,
+  "cost_per_task_usd": 0.001701,
+  "tokens_in_mean": 477.7,
+  "tokens_out_mean": 623.2,
+  "by_category": {
+    "explain": {
+      "tasks": 10,
+      "parts_mean": 3.3,
+      "seconds_median": 14.15
+    },
+    "compare": {
+      "tasks": 10,
+      "parts_mean": 2.9,
+      "seconds_median": 10.97
+    },
+    "plan": {
+      "tasks": 10,
+      "parts_mean": 3.2,
+      "seconds_median": 7.54
+    },
+    "diagnose": {
+      "tasks": 10,
+      "parts_mean": 2.7,
+      "seconds_median": 10.6
+    }
+  }
+}
