@@ -88,6 +88,7 @@ class GeminiClient:
             "output_tokens": getattr(usage, "candidates_token_count", None) or 0,
             "thinking_tokens": getattr(usage, "thoughts_token_count", None) or 0,
             "seconds": seconds,
+            "retries": attempt,
         }
         self.calls.append(call)
         return response.text or "", call

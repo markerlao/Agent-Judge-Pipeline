@@ -1,0 +1,27 @@
+# run by hand after filling in the label sheet, no api key needed
+name: agreement
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  agreement:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m agentjudge.labels agree
+      - name: commit results
+        run: |
+          # nothing gets written when the sheet is still blank
+          [ -f results/judge_agreement.json ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results/judge_agreement.json
+          git diff --cached --quiet || (git commit -m "add judge agreement results" && git push)

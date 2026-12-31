@@ -67,6 +67,7 @@ def test_retries_then_succeeds():
     assert llm.generate("question") == "ok"
     assert waits == [20, 40]
     assert len(llm.calls) == 1
+    assert llm.calls[0]["retries"] == 2
 
 
 def test_gives_up_after_last_retry():
