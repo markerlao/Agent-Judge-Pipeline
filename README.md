@@ -2,7 +2,7 @@
 
 A LangGraph pipeline where a planner splits a task into parts, workers answer the parts in parallel, and a judge scores the final answer. Later I break workers on purpose (0%, 20% and 40% of calls fail) to see how much of the work still gets done with retries and fallbacks, and I check the judge against my own labels.
 
-Status: day 2 of 5. The planner and parallel workers run as a LangGraph graph. The judge comes on day 3 and failure injection on day 4.
+Status: day 3 of 5. The planner, parallel workers and judge run as a LangGraph graph. Failure injection comes on day 4.
 
 ## Tasks
 
@@ -36,18 +36,35 @@ flowchart LR
     W1 --> Y[synthesizer]
     W2 --> Y
     W3 --> Y
-    Y --> E([answer])
+    Y --> J[judge]
+    J --> E([answer + scores])
 ```
 
-`agentjudge/graph.py` has three nodes.
+`agentjudge/graph.py` has four nodes.
 
 The planner asks Gemini to split the task into 2 to 5 parts, each with a title and an instruction, as JSON. If the JSON is broken or has fewer than 2 usable parts, the task goes to one worker as a single "Answer" part and the run is marked `plan_ok: false`. More than 5 parts get cut to the first 5.
 
 Workers get started with LangGraph's `Send`, one per part, and run at the same time (up to 5 at once). Each worker sees the whole task and the list of all part titles, so it knows what the others cover, and writes only its own part in at most 150 words. A worker that errors or returns nothing is recorded as failed and the run carries on without that section. Retries and fallbacks come on day 4.
 
-The synthesizer puts the sections back in plan order under `##` headings. It doesn't call the LLM. Stitching is cheap to do in code, and the judge will score what the sections say.
+The synthesizer puts the sections back in plan order under `##` headings. It doesn't call the LLM. Stitching is cheap to do in code, and the judge scores what the sections say.
 
 Workers run in threads and share one client, so every node keeps its own token counts and seconds in the graph state instead of reading the client's last call. That gives tokens, cost and LLM calls per task.
+
+## The judge
+
+After the synthesizer, `agentjudge/judge.py` makes one more Gemini call that grades the answer against `eval/rubric.md`. I label answers with the same file, so we're both working from the same text. It scores coverage, correctness, clarity and overall from 1 to 5, plus pass or fail:
+
+```
+{"reason": "...", "coverage": 4, "correctness": 5, "clarity": 4, "overall": 4, "pass": true}
+```
+
+The reason comes first so the model reasons before it picks numbers.
+
+- Bad JSON, a missing field or a score outside 1-5: the verdict is marked `ok: false` and the reply text is kept. The tokens still count.
+- The call raises an error: `ok: false` with the error, and the run carries on.
+- Empty answer: scored 1 and fail without calling the model.
+
+The judge call is part of the cost per task. `judge_cost_usd` also shows it on its own.
 
 ## Running the pipeline
 
@@ -58,9 +75,29 @@ python -m agentjudge.run --limit 5
 python -m agentjudge.run            # all 40
 ```
 
-It prints one line per task (parts done, seconds, cost) and writes every run to `results/pipeline_runs.jsonl` and the totals to `results/pipeline_summary.json`. If the planner call fails for one task, that task is logged as an error and the rest still run. If every task fails (a bad key, say), the command exits with an error so nothing gets committed.
+It prints one line per task (parts done, seconds, cost, judge score) and writes every run to `results/pipeline_runs.jsonl` and the totals to `results/pipeline_summary.json`. If the planner call fails for one task, that task is logged as an error and the rest still run. If every task fails (a bad key, say), the command exits with an error so nothing gets committed.
 
-The `pipeline` workflow (Actions tab, run by hand) runs it with the repo secret and commits the two results files.
+Each call records how many retries it needed (`retries`). When the planner falls back, the first 2000 characters of its reply are saved as `plan_raw` so I can see what broke.
+
+The `pipeline` workflow (Actions tab, run by hand) runs it with the repo secret, makes the label sheet if there isn't one yet, and commits the results files and `eval/`.
+
+## Checking the judge against my labels
+
+`python -m agentjudge.labels make` picks 8 answers per category (32 in all) and writes three files. It won't write anything from a run with fewer than 30 answers or with answers the judge never scored, since the first sheet it writes is the one I label.
+
+- `eval/judge_labels_to_do.csv`: the sheet I fill in with pass and score.
+- `eval/judge_label_answers.md`: the tasks and answers to read. The judge's scores are left out so I'm not anchored by them.
+- `eval/judge_label_set.jsonl`: a frozen copy of those answers with the judge's verdicts, so later runs don't change what I labelled.
+
+If the sheet already exists, nothing is written, so my labels never get overwritten. The judge's scores are also in `results/` and in the pipeline workflow log, so I stay out of both until I'm done labelling.
+
+After labelling, `python -m agentjudge.labels agree` (or the `agreement` workflow) writes `results/judge_agreement.json`.
+
+- Pass agreement: how often the judge and I give the same pass or fail.
+- Kappa: the same thing after taking out the agreement expected by luck. 1 is perfect, 0 is no better than chance.
+- Within 1: how often the judge's overall score is at most 1 point from mine.
+
+If most answers pass, a judge that passes everything would still agree with me most of the time. Kappa would be close to 0 for that judge, which is why I report it next to plain agreement.
 
 ## Run it
 
@@ -97,4 +134,7 @@ Built with AI coding assistance. The design decisions below are mine.
 - Why only retry 429 and 5xx errors?
 - Why join the sections in code instead of asking the LLM to write the final answer?
 - What should happen when the planner returns a bad plan? Is one worker on the whole task the right fallback?
+- Why a separate pass/fail and a 1-5 score? Which one should agreement be judged on?
+- Why hide the judge's scores from the label sheet?
+- The judge is the same model as the workers. What bias could that cause, and how would you check?
 -->
