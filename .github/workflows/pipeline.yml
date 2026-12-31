@@ -26,9 +26,10 @@ jobs:
           # through env so the input can't turn into shell commands
           LIMIT: ${{ inputs.limit }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - run: python -m agentjudge.labels make
       - name: commit results
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add results/pipeline_runs.jsonl results/pipeline_summary.json
+          git add results/pipeline_runs.jsonl results/pipeline_summary.json eval/
           git diff --cached --quiet || (git commit -m "add pipeline run results" && git push)
