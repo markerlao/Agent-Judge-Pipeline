@@ -1,0 +1,100 @@
+{
+  "config": {
+    "failure_rate": 0.4,
+    "seed": 1,
+    "recovery": true,
+    "worker_retries": 2
+  },
+  "tasks": 40,
+  "tasks_errored": 0,
+  "plan_fallbacks": 2,
+  "parts_mean": 3,
+  "parts_min": 1,
+  "parts_max": 4,
+  "parts_hist": {
+    "1": 2,
+    "2": 6,
+    "3": 22,
+    "4": 10
+  },
+  "worker_calls": 120,
+  "worker_failures": 10,
+  "all_parts_done": 30,
+  "seconds_median": 10.81,
+  "seconds_p95": 64.01,
+  "cost_total_usd": 0.080303,
+  "cost_per_task_usd": 0.002008,
+  "tokens_in_mean": 1337.55,
+  "tokens_out_mean": 642.52,
+  "judged": 40,
+  "judge_failures": 0,
+  "judge_pass": 30,
+  "judge_pass_rate": 0.75,
+  "judge_pass_ci": [
+    0.598,
+    0.858
+  ],
+  "judge_overall_mean": 4.35,
+  "judge_overall_hist": {
+    "1": 2,
+    "3": 8,
+    "4": 2,
+    "5": 28
+  },
+  "judge_cost_per_task_usd": 0.000426,
+  "calls_with_retries": 23,
+  "retries_total": 27,
+  "by_category": {
+    "explain": {
+      "tasks": 10,
+      "parts_mean": 3,
+      "seconds_median": 11.39,
+      "judge_pass_rate": 0.8
+    },
+    "compare": {
+      "tasks": 10,
+      "parts_mean": 3.1,
+      "seconds_median": 8.19,
+      "judge_pass_rate": 0.6
+    },
+    "plan": {
+      "tasks": 10,
+      "parts_mean": 3.1,
+      "seconds_median": 9.32,
+      "judge_pass_rate": 0.8
+    },
+    "diagnose": {
+      "tasks": 10,
+      "parts_mean": 2.8,
+      "seconds_median": 23.49,
+      "judge_pass_rate": 0.8
+    }
+  },
+  "status_counts": {
+    "complete": 30,
+    "partial": 10
+  },
+  "completion_rate": 0.75,
+  "completion_ci": [
+    0.598,
+    0.858
+  ],
+  "all_parts_rate": 0.75,
+  "fallback_used": 0,
+  "fallback_succeeded": 0,
+  "parts_recovered": 28,
+  "injected_total": 64,
+  "attempts_total": 174,
+  "judge_by_status": {
+    "complete": {
+      "judged": 30,
+      "pass_rate": 0.967,
+      "overall_mean": 4.87
+    },
+    "partial": {
+      "judged": 10,
+      "pass_rate": 0.1,
+      "overall_mean": 2.8
+    }
+  }
+}
