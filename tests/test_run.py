@@ -8,6 +8,7 @@ from agentjudge.graph import AgentPipeline
 from agentjudge.llm import GeminiClient
 from agentjudge.run import (
     PipelineRunner,
+    default_paths,
     format_record,
     main,
     summarize,
@@ -35,7 +36,7 @@ def test_runner_keeps_going_after_an_error(capsys):
     assert records[1] == {"task_id": "t2", "category": "plan", "error": "BadRequest: no"}
     assert records[0]["parts_done"] == records[2]["parts_done"] == 2
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0].startswith("t1 plan parts=2/2 ")
+    assert lines[0].startswith("t1 plan parts=2/2 status=complete ")
     assert lines[0].endswith(" judge=4/5 pass")
     assert lines[1] == "t2 plan error BadRequest: no"
 
@@ -63,6 +64,7 @@ def test_summarize():
         {"task_id": "t4", "category": "diagnose", "error": "X: y"},
     ]
     assert summarize(records) == {
+        "config": None,
         "tasks": 4,
         "tasks_errored": 1,
         "plan_fallbacks": 1,
@@ -98,6 +100,20 @@ def test_summarize():
                 "judge_pass_rate": None,
             },
             "plan": {"tasks": 1, "parts_mean": 1, "seconds_median": 6.0, "judge_pass_rate": None},
+        },
+        # status is worked out from the part counts for old records
+        "status_counts": {"complete": 2, "partial": 1},
+        "completion_rate": 0.667,
+        "completion_ci": [0.208, 0.939],
+        "all_parts_rate": 0.667,
+        "fallback_used": 0,
+        "fallback_succeeded": 0,
+        "parts_recovered": 0,
+        "injected_total": 0,
+        "attempts_total": 7,
+        "judge_by_status": {
+            "complete": {"judged": 0, "pass_rate": None, "overall_mean": None},
+            "partial": {"judged": 0, "pass_rate": None, "overall_mean": None},
         },
     }
 
@@ -194,3 +210,78 @@ def test_main_fails_when_every_task_errored(tmp_path):
         assert str(error) == "every task errored"
     else:
         raise AssertionError("expected SystemExit")
+
+
+def status_record(status, overall, passed, **extra):
+    record = judged_record("plan", True, overall, passed)
+    return {**record, "status": status, **extra}
+
+
+def test_summarize_status_fields():
+    records = [
+        status_record("complete", 5, True, parts_recovered=1, attempts_total=3, injected_total=1),
+        status_record("fallback", 4, True, fallback_used=True, attempts_total=7, injected_total=6),
+        status_record("partial", 2, False, attempts_total=4, injected_total=3),
+        status_record("failed", 1, False, fallback_used=True, attempts_total=9, injected_total=9),
+    ]
+    summary = summarize(records, {"failure_rate": 0.4})
+    assert summary["config"] == {"failure_rate": 0.4}
+    assert summary["status_counts"] == {"complete": 1, "fallback": 1, "partial": 1, "failed": 1}
+    assert summary["completion_rate"] == 0.5
+    assert summary["completion_ci"] == [0.15, 0.85]
+    assert summary["all_parts_rate"] == 0.25
+    assert summary["fallback_used"] == 2
+    assert summary["fallback_succeeded"] == 1
+    assert summary["parts_recovered"] == 1
+    assert summary["injected_total"] == 19
+    assert summary["attempts_total"] == 23
+    assert summary["judge_by_status"]["complete"] == {
+        "judged": 1,
+        "pass_rate": 1.0,
+        "overall_mean": 5,
+    }
+    assert summary["judge_by_status"]["partial"] == {
+        "judged": 1,
+        "pass_rate": 0.0,
+        "overall_mean": 2,
+    }
+
+
+@pytest.mark.parametrize(
+    "rate, recovery, name",
+    [
+        (0, True, "results/pipeline"),
+        (0, False, "results/faults/rate00_off"),
+        (0.4, True, "results/faults/rate40_on"),
+        (0.4, False, "results/faults/rate40_off"),
+        (1, True, "results/faults/rate100_on"),
+    ],
+)
+def test_default_paths(rate, recovery, name):
+    assert default_paths(rate, recovery) == (f"{name}_runs.jsonl", f"{name}_summary.json")
+
+
+def test_main_with_failures(tmp_path):
+    client = SimpleNamespace(models=FakeModels(make_plan("A", "B")))
+    out = tmp_path / "runs.jsonl"
+    summary = tmp_path / "summary.json"
+    args = ["--limit", "5", "--failure-rate", "0.4", "--no-recovery"]
+    main([*args, "--out", str(out), "--summary", str(summary)], client=client)
+
+    assert len(out.read_text(encoding="utf-8").splitlines()) == 5
+    data = json.loads(summary.read_text(encoding="utf-8"))
+    assert data["config"] == {
+        "failure_rate": 0.4,
+        "seed": 1,
+        "recovery": False,
+        "worker_retries": 0,
+    }
+    assert data["attempts_total"] == 10
+    assert data["injected_total"] > 0
+
+
+@pytest.mark.parametrize("flag", [["--failure-rate", "1.5"], ["--worker-retries", "-1"]])
+def test_main_rejects_bad_numbers(flag):
+    with pytest.raises(SystemExit) as error:
+        main(flag)
+    assert error.value.code == 2

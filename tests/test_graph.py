@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from agentjudge.faults import FaultInjector
 from agentjudge.graph import MAX_PARTS, AgentPipeline, Planner, Worker, synthesize
 from agentjudge.llm import GeminiClient
 
@@ -108,7 +109,9 @@ def test_worker_success():
     assert result["ok"]
     assert result["text"] == "text about A"
     assert result["error"] is None
-    assert result["call"] is llm.calls[0]
+    assert result["calls"] == llm.calls
+    assert result["attempts"] == 1
+    assert not result["recovered"]
     prompt = llm.client.models.prompts[0]
     for wanted in ("the task", "A, B", "do A", "150 words"):
         assert wanted in prompt
@@ -119,14 +122,14 @@ def test_worker_exception():
     assert not result["ok"]
     assert result["text"] == ""
     assert result["error"] == "BadRequest: boom"
-    assert result["call"] is None
+    assert result["calls"] == []
 
 
 def test_worker_blank_text():
     result = Worker(make_llm(blank="A")).answer("t", {"title": "A", "instruction": "a"}, ["A"])
     assert not result["ok"]
     assert result["error"] == "empty answer"
-    assert result["call"] is not None
+    assert len(result["calls"]) == 1
 
 
 def test_synthesize_orders_and_skips_failures():
@@ -136,7 +139,17 @@ def test_synthesize_orders_and_skips_failures():
         {"index": 1, "ok": False, "text": ""},
         {"index": 0, "ok": True, "text": "first"},
     ]
-    assert synthesize(parts, results) == ("## A\n\nfirst\n\n## C\n\nthird", 2)
+    assert synthesize(parts, results) == (
+        "## A\n\nfirst\n\n## C\n\nthird\n\n_Missing sections: B (the worker failed)._",
+        2,
+        ["B"],
+    )
+
+
+def test_synthesize_all_failed():
+    parts = [{"title": "A"}, {"title": "B"}]
+    results = [{"index": 1, "ok": False, "text": ""}, {"index": 0, "ok": False, "text": ""}]
+    assert synthesize(parts, results) == ("", 0, ["A", "B"])
 
 
 def test_pipeline():
@@ -190,3 +203,151 @@ def test_workers_run_in_parallel():
     barrier = threading.Barrier(3, timeout=5)
     record = AgentPipeline(make_llm(make_plan("A", "B", "C"), barrier=barrier)).run(TASK)
     assert record["parts_done"] == 3
+
+
+class FailsAttempts:
+    # fails the given attempt numbers, for every key except the spared ones
+    def __init__(self, attempts, keys=None):
+        self.attempts = attempts
+        self.keys = keys
+
+    def should_fail(self, task_id, key, attempt):
+        return (self.keys is None or key in self.keys) and attempt in self.attempts
+
+
+PART = {"title": "A", "instruction": "a"}
+
+
+def test_worker_injected_failure_makes_no_call():
+    llm = make_llm()
+    result = Worker(llm, faults=FailsAttempts([0])).answer("t", PART, ["A"])
+    assert not result["ok"]
+    assert result["error"] == "InjectedFailure: injected"
+    assert result["injected"] == 1
+    assert llm.client.models.prompts == []
+
+
+def test_worker_retry_recovers():
+    llm = make_llm()
+    result = Worker(llm, faults=FailsAttempts([0]), retries=2).answer("t", PART, ["A"])
+    assert result["ok"] and result["recovered"]
+    assert result["attempts"] == 2
+    assert result["injected"] == 1
+    assert result["error"] is None
+    assert len(result["calls"]) == 1
+
+
+def test_worker_retries_run_out():
+    result = Worker(make_llm(), faults=FaultInjector(1), retries=2).answer("t", PART, ["A"])
+    assert not result["ok"] and not result["recovered"]
+    assert result["attempts"] == result["injected"] == 3
+    assert result["error"] == "InjectedFailure: injected"
+    assert result["calls"] == []
+
+
+class Timeout(Exception):
+    pass
+
+
+class FailsFirstCall(FakeModels):
+    def __init__(self, plan, error):
+        super().__init__(plan)
+        self.error = error
+
+    def generate_content(self, model, contents):
+        if not self.prompts:
+            self.prompts.append(contents)
+            raise self.error
+        return super().generate_content(model, contents)
+
+
+def test_worker_retries_a_real_exception():
+    # retries=0 so the client hands the error straight to the worker
+    models = FailsFirstCall("", Timeout("slow"))
+    llm = GeminiClient(client=SimpleNamespace(models=models), retries=0)
+    result = Worker(llm, retries=1).answer("t", PART, ["A"])
+    assert result["ok"] and result["recovered"]
+    assert result["attempts"] == 2
+    assert result["injected"] == 0
+
+
+def test_worker_gives_up_on_a_4xx():
+    llm = GeminiClient(client=SimpleNamespace(models=FailsFirstCall("", BadRequest("bad key"))))
+    result = Worker(llm, retries=2).answer("t", PART, ["A"])
+    assert not result["ok"]
+    assert result["attempts"] == 1
+    assert result["error"] == "BadRequest: bad key"
+
+
+def run_pipeline(llm=None, **options):
+    llm = llm or make_llm(make_plan("A", "B", "C"))
+    return AgentPipeline(llm, **options).run(TASK)
+
+
+def test_pipeline_all_failed_without_recovery():
+    llm = make_llm(make_plan("A", "B", "C"))
+    record = run_pipeline(llm, faults=FaultInjector(1), worker_retries=0, use_fallback=False)
+    assert record["status"] == "failed"
+    assert record["answer"] == ""
+    assert not record["fallback_used"]
+    assert record["parts_missing"] == ["A", "B", "C"]
+    assert record["attempts_total"] == record["injected_total"] == 3
+    # only the planner got through, an empty answer isn't sent to the judge
+    assert len(llm.client.models.prompts) == 1
+    assert record["judge"]["pass"] is False
+
+
+def test_pipeline_all_failed_with_recovery():
+    record = run_pipeline(faults=FaultInjector(1))
+    assert record["fallback_used"]
+    assert record["status"] == "failed"
+    assert record["answer"] == ""
+    # three parts and the fallback, three attempts each
+    assert record["attempts_total"] == record["injected_total"] == 12
+
+
+def test_pipeline_fallback_answers():
+    record = run_pipeline(faults=FailsAttempts([0, 1, 2], keys=[0, 1, 2]))
+    assert record["status"] == "fallback"
+    assert record["fallback_used"]
+    assert record["answer"] == "## Answer\n\ntext about Answer"
+    assert record["parts_done"] == 0
+    assert [call["node"] for call in record["calls"]] == ["planner", "fallback", "judge"]
+    assert record["attempts_total"] == 10
+
+
+def test_pipeline_failed_fallback_keeps_the_partial_answer():
+    record = run_pipeline(faults=FailsAttempts([0, 1, 2], keys=[0, 1, "fallback"]))
+    assert record["fallback_used"]
+    assert record["status"] == "partial"
+    assert record["answer"].startswith("## C\n\ntext about C")
+
+
+def test_pipeline_one_missing_part_is_partial():
+    record = run_pipeline(faults=FailsAttempts([0, 1, 2], keys=[1]))
+    assert record["status"] == "partial"
+    assert not record["fallback_used"]
+    assert record["parts_missing"] == ["B"]
+    assert record["answer"].endswith("\n\n_Missing sections: B (the worker failed)._")
+
+
+def test_pipeline_retries_recover_every_part():
+    record = run_pipeline(faults=FailsAttempts([0]))
+    assert record["status"] == "complete"
+    assert record["parts_recovered"] == 3
+    assert record["attempts_total"] == 6
+    assert record["injected_total"] == 3
+    assert record["results"][0]["recovered"]
+    assert "calls" not in record["results"][0]
+
+
+def test_pipeline_same_seed_same_statuses():
+    def statuses():
+        pipeline = AgentPipeline(
+            make_llm(make_plan("A", "B", "C")), faults=FaultInjector(0.6, 7), worker_retries=1
+        )
+        return [pipeline.run({**TASK, "id": f"t{i}"})["status"] for i in range(20)]
+
+    first = statuses()
+    assert first == statuses()
+    assert len(set(first)) > 1
