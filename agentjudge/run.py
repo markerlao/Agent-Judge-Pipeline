@@ -4,6 +4,7 @@ import math
 import statistics
 from pathlib import Path
 
+from agentjudge.faults import FaultInjector
 from agentjudge.graph import AgentPipeline
 from agentjudge.llm import DEFAULT_MODEL, GeminiClient
 from agentjudge.tasks import TaskSet
@@ -34,10 +35,10 @@ def format_record(record):
     start = f"{record['task_id']} {record['category']}"
     if "error" in record:
         return f"{start} error {record['error']}"
-    line = (
-        f"{start} parts={record['parts_done']}/{record['parts_total']} "
-        f"{record['seconds']:.2f}s ${record['cost_usd']:.6f}"
-    )
+    line = f"{start} parts={record['parts_done']}/{record['parts_total']}"
+    if "status" in record:
+        line += f" status={record['status']}"
+    line += f" {record['seconds']:.2f}s ${record['cost_usd']:.6f}"
     verdict = record.get("judge")
     if verdict is None:
         return line
@@ -90,7 +91,14 @@ def pass_rate(verdicts):
     return round(sum(verdict["pass"] for verdict in verdicts) / len(verdicts), 3)
 
 
-def summarize(records):
+# records from before failure injection have no status
+def record_status(record):
+    if "status" in record:
+        return record["status"]
+    return "complete" if record["parts_done"] == record["parts_total"] else "partial"
+
+
+def summarize(records, config=None):
     done = [record for record in records if "error" not in record]
     parts = [record["parts_total"] for record in done]
     seconds = [record["seconds"] for record in done]
@@ -143,7 +151,27 @@ def summarize(records):
     for score in sorted(overall):
         overall_hist[str(score)] = overall_hist.get(str(score), 0) + 1
 
+    by_status = {}
+    for record in done:
+        by_status.setdefault(record_status(record), []).append(record)
+    status_counts = {status: len(group) for status, group in by_status.items()}
+    judge_by_status = {}
+    for status, group in by_status.items():
+        group_verdicts = judged_verdicts(group)
+        judge_by_status[status] = {
+            "judged": len(group_verdicts),
+            "pass_rate": pass_rate(group_verdicts),
+            "overall_mean": mean([verdict["overall"] for verdict in group_verdicts]),
+        }
+
+    complete = status_counts.get("complete", 0)
+    completed = complete + status_counts.get("fallback", 0)
+    completion_ci = wilson_interval(completed, len(done))
+    if completion_ci:
+        completion_ci = [round(bound, 3) for bound in completion_ci]
+
     return {
+        "config": config,
         "tasks": len(records),
         "tasks_errored": len(records) - len(done),
         "plan_fallbacks": sum(not record["plan_ok"] for record in done),
@@ -171,7 +199,28 @@ def summarize(records):
         "calls_with_retries": calls_with_retries,
         "retries_total": retries_total,
         "by_category": by_category,
+        "status_counts": status_counts,
+        "completion_rate": round(completed / len(done), 3) if done else None,
+        "completion_ci": completion_ci,
+        "all_parts_rate": round(complete / len(done), 3) if done else None,
+        "fallback_used": sum(record.get("fallback_used", False) for record in done),
+        "fallback_succeeded": status_counts.get("fallback", 0),
+        "parts_recovered": sum(record.get("parts_recovered", 0) for record in done),
+        "injected_total": sum(record.get("injected_total", 0) for record in done),
+        # old runs made exactly one attempt per part
+        "attempts_total": sum(
+            record.get("attempts_total", len(record["results"])) for record in done
+        ),
+        "judge_by_status": judge_by_status,
     }
+
+
+def default_paths(rate, recovery):
+    if rate == 0 and recovery:
+        return "results/pipeline_runs.jsonl", "results/pipeline_summary.json"
+    # experiments go elsewhere so they never overwrite the normal run
+    name = f"results/faults/rate{round(rate * 100):02d}_{'on' if recovery else 'off'}"
+    return f"{name}_runs.jsonl", f"{name}_summary.json"
 
 
 def write_results(records, summary, out, summary_path):
@@ -189,11 +238,26 @@ def main(argv=None, client=None):
     which = parser.add_mutually_exclusive_group()
     which.add_argument("--tasks", help="comma separated task ids")
     which.add_argument("--limit", type=int, help="first N tasks, default all")
-    parser.add_argument("--out", default="results/pipeline_runs.jsonl")
-    parser.add_argument("--summary", default="results/pipeline_summary.json")
+    parser.add_argument("--out")
+    parser.add_argument("--summary")
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--max-concurrency", type=int, default=5)
+    parser.add_argument("--failure-rate", type=float, default=0, help="chance a worker call fails")
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--no-recovery", action="store_true", help="no retries and no fallback")
+    parser.add_argument("--worker-retries", type=int, default=2)
     args = parser.parse_args(argv)
+    if not 0 <= args.failure_rate <= 1:
+        parser.error("--failure-rate must be between 0 and 1")
+    if args.worker_retries < 0:
+        parser.error("--worker-retries can't be negative")
+
+    recovery = not args.no_recovery
+    worker_retries = args.worker_retries if recovery else 0
+    out, summary_path = default_paths(args.failure_rate, recovery)
+    faults = None
+    if args.failure_rate > 0:
+        faults = FaultInjector(args.failure_rate, args.seed)
 
     task_set = TaskSet.load()
     if args.tasks:
@@ -202,10 +266,22 @@ def main(argv=None, client=None):
         tasks = list(task_set)[: args.limit]
 
     llm = GeminiClient(model=args.model, client=client)
-    runner = PipelineRunner(AgentPipeline(llm, max_concurrency=args.max_concurrency))
-    records = runner.run_all(tasks)
-    summary = summarize(records)
-    write_results(records, summary, args.out, args.summary)
+    pipeline = AgentPipeline(
+        llm,
+        max_concurrency=args.max_concurrency,
+        faults=faults,
+        worker_retries=worker_retries,
+        use_fallback=recovery,
+    )
+    records = PipelineRunner(pipeline).run_all(tasks)
+    config = {
+        "failure_rate": args.failure_rate,
+        "seed": args.seed,
+        "recovery": recovery,
+        "worker_retries": worker_retries,
+    }
+    summary = summarize(records, config)
+    write_results(records, summary, args.out or out, args.summary or summary_path)
     print(json.dumps(summary, indent=2))
     # a bad key errors every task, fail the step so the workflow doesn't commit a file of errors
     if records and summary["tasks_errored"] == summary["tasks"]:

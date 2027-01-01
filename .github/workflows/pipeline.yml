@@ -8,6 +8,20 @@ on:
         description: how many tasks to run
         required: false
         default: "40"
+      failure_rate:
+        description: chance each worker call is made to fail (0 to 1)
+        required: false
+        default: "0"
+      recovery:
+        description: retries and fallback on or off
+        required: false
+        default: "on"
+        type: choice
+        options: ["on", "off"]
+      seed:
+        description: seed for which calls fail
+        required: false
+        default: "1"
 
 permissions:
   contents: write
@@ -21,15 +35,21 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - run: python -m agentjudge.run --limit "$LIMIT"
+      - run: |
+          extra=""
+          if [ "$RECOVERY" = "off" ]; then extra="--no-recovery"; fi
+          python -m agentjudge.run --limit "$LIMIT" --failure-rate "$RATE" --seed "$SEED" $extra
         env:
-          # through env so the input can't turn into shell commands
+          # through env so the inputs can't turn into shell commands
           LIMIT: ${{ inputs.limit }}
+          RATE: ${{ inputs.failure_rate }}
+          RECOVERY: ${{ inputs.recovery }}
+          SEED: ${{ inputs.seed }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - run: python -m agentjudge.labels make
       - name: commit results
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add results/pipeline_runs.jsonl results/pipeline_summary.json eval/
+          git add results/ eval/
           git diff --cached --quiet || (git commit -m "add pipeline run results" && git push)
