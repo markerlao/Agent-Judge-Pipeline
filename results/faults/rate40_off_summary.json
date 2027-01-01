@@ -1,0 +1,105 @@
+{
+  "config": {
+    "failure_rate": 0.4,
+    "seed": 1,
+    "recovery": false,
+    "worker_retries": 0
+  },
+  "tasks": 40,
+  "tasks_errored": 0,
+  "plan_fallbacks": 0,
+  "parts_mean": 3.05,
+  "parts_min": 2,
+  "parts_max": 4,
+  "parts_hist": {
+    "2": 8,
+    "3": 22,
+    "4": 10
+  },
+  "worker_calls": 122,
+  "worker_failures": 41,
+  "all_parts_done": 12,
+  "seconds_median": 5.11,
+  "seconds_p95": 63.06,
+  "cost_total_usd": 0.064488,
+  "cost_per_task_usd": 0.001612,
+  "tokens_in_mean": 1098.12,
+  "tokens_out_mean": 513.1,
+  "judged": 40,
+  "judge_failures": 0,
+  "judge_pass": 11,
+  "judge_pass_rate": 0.275,
+  "judge_pass_ci": [
+    0.161,
+    0.428
+  ],
+  "judge_overall_mean": 2.83,
+  "judge_overall_hist": {
+    "1": 10,
+    "2": 9,
+    "3": 10,
+    "5": 11
+  },
+  "judge_cost_per_task_usd": 0.000376,
+  "calls_with_retries": 14,
+  "retries_total": 17,
+  "by_category": {
+    "explain": {
+      "tasks": 10,
+      "parts_mean": 3.1,
+      "seconds_median": 4.73,
+      "judge_pass_rate": 0.2
+    },
+    "compare": {
+      "tasks": 10,
+      "parts_mean": 2.8,
+      "seconds_median": 4.75,
+      "judge_pass_rate": 0.1
+    },
+    "plan": {
+      "tasks": 10,
+      "parts_mean": 3.5,
+      "seconds_median": 4.17,
+      "judge_pass_rate": 0.4
+    },
+    "diagnose": {
+      "tasks": 10,
+      "parts_mean": 2.8,
+      "seconds_median": 6.67,
+      "judge_pass_rate": 0.4
+    }
+  },
+  "status_counts": {
+    "complete": 12,
+    "partial": 26,
+    "failed": 2
+  },
+  "completion_rate": 0.3,
+  "completion_ci": [
+    0.181,
+    0.454
+  ],
+  "all_parts_rate": 0.3,
+  "fallback_used": 0,
+  "fallback_succeeded": 0,
+  "parts_recovered": 0,
+  "injected_total": 41,
+  "attempts_total": 122,
+  "judge_by_status": {
+    "complete": {
+      "judged": 12,
+      "pass_rate": 0.917,
+      "overall_mean": 4.83
+    },
+    "partial": {
+      "judged": 26,
+      "pass_rate": 0.0,
+      "overall_mean": 2.04
+    },
+    "failed": {
+      "judged": 2,
+      "pass_rate": 0.0,
+      "overall_mean": 1
+    }
+  }
+}
