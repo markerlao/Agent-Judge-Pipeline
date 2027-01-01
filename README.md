@@ -2,7 +2,7 @@
 
 A LangGraph pipeline where a planner splits a task into parts, workers answer the parts in parallel, and a judge scores the final answer. Later I break workers on purpose (0%, 20% and 40% of calls fail) to see how much of the work still gets done with retries and fallbacks, and I check the judge against my own labels.
 
-Status: day 3 of 5. The planner, parallel workers and judge run as a LangGraph graph. Failure injection comes on day 4.
+Status: day 4 of 5. The planner, parallel workers and judge run as a LangGraph graph, and workers can be made to fail on purpose. The full failure-rate comparison comes on day 5.
 
 ## Tasks
 
@@ -36,17 +36,19 @@ flowchart LR
     W1 --> Y[synthesizer]
     W2 --> Y
     W3 --> Y
+    Y -- most parts missing --> F[fallback]
     Y --> J[judge]
+    F --> J
     J --> E([answer + scores])
 ```
 
-`agentjudge/graph.py` has four nodes.
+`agentjudge/graph.py` has five nodes.
 
 The planner asks Gemini to split the task into 2 to 5 parts, each with a title and an instruction, as JSON. If the JSON is broken or has fewer than 2 usable parts, the task goes to one worker as a single "Answer" part and the run is marked `plan_ok: false`. More than 5 parts get cut to the first 5.
 
-Workers get started with LangGraph's `Send`, one per part, and run at the same time (up to 5 at once). Each worker sees the whole task and the list of all part titles, so it knows what the others cover, and writes only its own part in at most 150 words. A worker that errors or returns nothing is recorded as failed and the run carries on without that section. Retries and fallbacks come on day 4.
+Workers get started with LangGraph's `Send`, one per part, and run at the same time (up to 5 at once). Each worker sees the whole task and the list of all part titles, so it knows what the others cover, and writes only its own part in at most 150 words. A worker that errors or returns nothing gets retried (see below). If it still fails, the run carries on without that section.
 
-The synthesizer puts the sections back in plan order under `##` headings. It doesn't call the LLM. Stitching is cheap to do in code, and the judge scores what the sections say.
+The synthesizer puts the sections back in plan order under `##` headings. It doesn't call the LLM. Stitching is cheap to do in code, and the judge scores what the sections say. If some sections are missing, it adds a last line saying which ones, so neither the reader nor the judge mistakes a partial answer for a whole one.
 
 Workers run in threads and share one client, so every node keeps its own token counts and seconds in the graph state instead of reading the client's last call. That gives tokens, cost and LLM calls per task.
 
@@ -80,6 +82,35 @@ It prints one line per task (parts done, seconds, cost, judge score) and writes 
 Each call records how many retries it needed (`retries`). When the planner falls back, the first 2000 characters of its reply are saved as `plan_raw` so I can see what broke.
 
 The `pipeline` workflow (Actions tab, run by hand) runs it with the repo secret, makes the label sheet if there isn't one yet, and commits the results files and `eval/`.
+
+## Breaking workers on purpose
+
+`agentjudge/faults.py` makes worker calls fail at a set rate. The failure happens before the Gemini call, so a fake failure costs nothing. Whether a call fails depends only on the seed, the task, the part and the attempt number, so the same seed breaks the same calls every time, whatever order the threads run in.
+
+With recovery on (the default):
+
+- Retries: each worker gets up to 2 more attempts, with no wait. Real errors are retried too, except 4xx errors other than 429, which would fail the same way again.
+- Fallback: if more than half the parts are still missing after retries, one worker answers the whole task as a single "Answer" section, like the planner fallback. It can be made to fail too.
+- Partial results: if half or fewer are missing, the answer ships with the sections that worked and a note listing the missing ones.
+
+Each task ends with a status:
+
+| status | meaning |
+|---|---|
+| complete | every planned part answered |
+| fallback | the fallback worker answered the whole task |
+| partial | some parts answered, the rest listed as missing |
+| failed | nothing answered, the judge scores it 1 without a call |
+
+Completion rate counts complete and fallback tasks, with a Wilson 95% interval. The summary also has attempts, injected failures, parts saved by a retry, and judge pass rate and mean score per status, which shows whether the judge notices missing sections.
+
+```
+python -m agentjudge.run --failure-rate 0.4                  # retries + fallback
+python -m agentjudge.run --failure-rate 0.4 --no-recovery    # one attempt, no fallback
+python -m agentjudge.run --failure-rate 0.2 --seed 2 --worker-retries 1
+```
+
+Runs with failures write to `results/faults/`, e.g. `rate40_off_runs.jsonl` and `rate40_off_summary.json`, so they never overwrite the normal run. The `pipeline` workflow takes `failure_rate`, `recovery` and `seed` as inputs.
 
 ## Checking the judge against my labels
 
@@ -137,4 +168,8 @@ Built with AI coding assistance. The design decisions below are mine.
 - Why a separate pass/fail and a 1-5 score? Which one should agreement be judged on?
 - Why hide the judge's scores from the label sheet?
 - The judge is the same model as the workers. What bias could that cause, and how would you check?
+- Why inject failures before the LLM call instead of after it? What does that leave untested?
+- Why write the retry loop by hand instead of using LangGraph's RetryPolicy on the worker node?
+- Why send the task to the fallback only when more than half the parts are missing?
+- Should a partial answer with a "missing sections" note count as completed? Why or why not?
 -->
