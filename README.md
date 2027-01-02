@@ -21,7 +21,7 @@ Most tasks name the parts the answer should cover, so the planner has something 
 
 ## LLM client
 
-`agentjudge/llm.py` wraps Gemini 3.5 Flash-Lite (the same client as my RAG-Search-Eval repo). Every call records input, output and thinking tokens plus seconds, so cost and latency per task can be reported later. It retries rate limits and server errors and gives up straight away on other 4xx errors. `generate_json` pulls JSON out of a reply even when the model wraps it in a code fence or adds a sentence around it, because the planner and judge will both answer in JSON.
+`agentjudge/llm.py` wraps Gemini 3.5 Flash-Lite (the same client as my RAG-Search-Eval repo). Every call records input, output and thinking tokens plus seconds, so cost and latency per task can be reported later. It retries rate limits and server errors and gives up straight away on other 4xx errors. The daily free-tier limit (500 requests a day for this model) isn't retried either, since it only resets the next day. `generate_json` pulls JSON out of a reply even when the model wraps it in a code fence or adds a sentence around it, because the planner and judge will both answer in JSON.
 
 Tests use a fake client, so CI never needs a key.
 
@@ -77,7 +77,7 @@ python -m agentjudge.run --limit 5
 python -m agentjudge.run            # all 40
 ```
 
-It prints one line per task (parts done, seconds, cost, judge score) and writes every run to `results/pipeline_runs.jsonl` and the totals to `results/pipeline_summary.json`. If the planner call fails for one task, that task is logged as an error and the rest still run. If every task fails (a bad key, say), the command exits with an error so nothing gets committed.
+It prints one line per task (parts done, seconds, cost, judge score) and writes every run to `results/pipeline_runs.jsonl` and the totals to `results/pipeline_summary.json`. If the planner call fails for one task, that task is logged as an error and the rest still run. If any task errors (a bad key, or the free tier's daily request limit), the command exits with an error after writing the files, so the workflow commits nothing.
 
 Each call records how many retries it needed (`retries`). When the planner falls back, the first 2000 characters of its reply are saved as `plan_raw` so I can see what broke.
 
