@@ -1,63 +1,93 @@
 {
+  "config": {
+    "failure_rate": 0.0,
+    "seed": 1,
+    "recovery": true,
+    "worker_retries": 2
+  },
   "tasks": 40,
   "tasks_errored": 0,
-  "plan_fallbacks": 0,
-  "parts_mean": 3.05,
-  "parts_min": 2,
+  "plan_fallbacks": 2,
+  "parts_mean": 2.85,
+  "parts_min": 1,
   "parts_max": 4,
   "parts_hist": {
-    "2": 6,
-    "3": 26,
-    "4": 8
+    "1": 2,
+    "2": 9,
+    "3": 22,
+    "4": 7
   },
-  "worker_calls": 122,
+  "worker_calls": 114,
   "worker_failures": 0,
   "all_parts_done": 40,
-  "seconds_median": 7.0,
-  "seconds_p95": 63.65,
-  "cost_total_usd": 0.085839,
-  "cost_per_task_usd": 0.002146,
-  "tokens_in_mean": 1425.78,
-  "tokens_out_mean": 687.3,
+  "seconds_median": 7.7,
+  "seconds_p95": 64.96,
+  "cost_total_usd": 0.082242,
+  "cost_per_task_usd": 0.002056,
+  "tokens_in_mean": 1366.42,
+  "tokens_out_mean": 658.45,
   "judged": 40,
   "judge_failures": 0,
-  "judge_pass": 40,
-  "judge_pass_rate": 1.0,
+  "judge_pass": 39,
+  "judge_pass_rate": 0.975,
   "judge_pass_ci": [
-    0.912,
-    1.0
+    0.871,
+    0.996
   ],
-  "judge_overall_mean": 5,
+  "judge_overall_mean": 4.92,
   "judge_overall_hist": {
-    "5": 40
+    "3": 1,
+    "4": 1,
+    "5": 38
   },
-  "judge_cost_per_task_usd": 0.000444,
-  "calls_with_retries": 18,
-  "retries_total": 23,
+  "judge_cost_per_task_usd": 0.000442,
+  "calls_with_retries": 23,
+  "retries_total": 31,
   "by_category": {
     "explain": {
       "tasks": 10,
-      "parts_mean": 3.1,
-      "seconds_median": 7.0,
+      "parts_mean": 2.9,
+      "seconds_median": 2.53,
       "judge_pass_rate": 1.0
     },
     "compare": {
       "tasks": 10,
-      "parts_mean": 3,
-      "seconds_median": 3.77,
+      "parts_mean": 2.9,
+      "seconds_median": 3.19,
       "judge_pass_rate": 1.0
     },
     "plan": {
       "tasks": 10,
       "parts_mean": 3.2,
-      "seconds_median": 10.31,
-      "judge_pass_rate": 1.0
+      "seconds_median": 16.37,
+      "judge_pass_rate": 0.9
     },
     "diagnose": {
       "tasks": 10,
-      "parts_mean": 2.9,
-      "seconds_median": 12.64,
+      "parts_mean": 2.4,
+      "seconds_median": 9.02,
       "judge_pass_rate": 1.0
+    }
+  },
+  "status_counts": {
+    "complete": 40
+  },
+  "completion_rate": 1.0,
+  "completion_ci": [
+    0.912,
+    1.0
+  ],
+  "all_parts_rate": 1.0,
+  "fallback_used": 0,
+  "fallback_succeeded": 0,
+  "parts_recovered": 0,
+  "injected_total": 0,
+  "attempts_total": 114,
+  "judge_by_status": {
+    "complete": {
+      "judged": 40,
+      "pass_rate": 0.975,
+      "overall_mean": 4.92
     }
   }
 }
