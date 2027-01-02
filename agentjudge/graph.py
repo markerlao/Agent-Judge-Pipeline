@@ -7,7 +7,7 @@ from langgraph.types import Send
 
 from agentjudge.faults import InjectedFailure
 from agentjudge.judge import Judge
-from agentjudge.llm import call_cost, parse_json
+from agentjudge.llm import call_cost, is_daily_quota, parse_json
 
 MIN_PARTS = 2
 MAX_PARTS = 5
@@ -108,6 +108,8 @@ class Worker:
                 # a bad key or a 404 fails every attempt the same way, don't burn retries on it
                 code = getattr(error, "code", None)
                 if code and 400 <= code < 500 and code != 429:
+                    break
+                if code == 429 and is_daily_quota(error):
                     break
                 continue
             result["calls"].append(call)

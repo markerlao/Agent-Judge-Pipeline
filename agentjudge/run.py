@@ -283,9 +283,11 @@ def main(argv=None, client=None):
     summary = summarize(records, config)
     write_results(records, summary, args.out or out, args.summary or summary_path)
     print(json.dumps(summary, indent=2))
-    # a bad key errors every task, fail the step so the workflow doesn't commit a file of errors
-    if records and summary["tasks_errored"] == summary["tasks"]:
-        raise SystemExit("every task errored")
+    # any errored task (bad key, daily quota) means half a result, fail the step so the workflow
+    # doesn't commit it. the files are already written for reading the errors locally
+    errored = summary["tasks_errored"]
+    if errored:
+        raise SystemExit(f"{errored} of {summary['tasks']} tasks errored, not a clean run")
 
 
 if __name__ == "__main__":

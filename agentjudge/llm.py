@@ -17,6 +17,10 @@ def call_cost(call):
     return (call["input_tokens"] * PRICE_PER_M_INPUT + output * PRICE_PER_M_OUTPUT) / 1e6
 
 
+def is_daily_quota(error):
+    return "PerDay" in str(error)
+
+
 def parse_json(text):
     cleaned = text.strip()
     if cleaned.startswith("```") and cleaned.endswith("```"):
@@ -77,6 +81,9 @@ class GeminiClient:
                 # a 404 or a bad key won't fix itself, only rate limits and server errors are worth a wait
                 code = getattr(error, "code", None)
                 if attempt > self.retries or (code and 400 <= code < 500 and code != 429):
+                    raise
+                # a daily quota won't come back for hours, waiting just burns the run
+                if code == 429 and is_daily_quota(error):
                     raise
                 # free tier throws 429 when we go too fast, waiting a bit longer each time helps
                 self.sleep(self.retry_wait * attempt)

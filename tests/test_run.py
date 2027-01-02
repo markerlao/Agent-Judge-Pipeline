@@ -198,6 +198,26 @@ class AlwaysFails:
         raise BadRequest("bad key")
 
 
+def test_main_fails_when_one_task_errored(tmp_path):
+    class SecondPlanFails(FakeModels):
+        plans = 0
+
+        def generate_content(self, model, contents):
+            if PLANNER_MARKER in contents:
+                self.plans += 1
+                if self.plans == 2:
+                    raise BadRequest("no")
+            return super().generate_content(model, contents)
+
+    client = SimpleNamespace(models=SecondPlanFails(make_plan("A", "B")))
+    out = tmp_path / "runs.jsonl"
+    summary = tmp_path / "s.json"
+    with pytest.raises(SystemExit, match="1 of 2 tasks errored, not a clean run"):
+        main(["--limit", "2", "--out", str(out), "--summary", str(summary)], client=client)
+    assert len(out.read_text(encoding="utf-8").splitlines()) == 2
+    assert json.loads(summary.read_text(encoding="utf-8"))["tasks_errored"] == 1
+
+
 def test_main_fails_when_every_task_errored(tmp_path):
     client = SimpleNamespace(models=AlwaysFails())
     out = tmp_path / "runs.jsonl"
@@ -207,7 +227,7 @@ def test_main_fails_when_every_task_errored(tmp_path):
             client=client,
         )
     except SystemExit as error:
-        assert str(error) == "every task errored"
+        assert str(error) == "2 of 2 tasks errored, not a clean run"
     else:
         raise AssertionError("expected SystemExit")
 
