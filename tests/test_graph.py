@@ -351,3 +351,16 @@ def test_pipeline_same_seed_same_statuses():
     first = statuses()
     assert first == statuses()
     assert len(set(first)) > 1
+
+
+def test_worker_stops_on_daily_quota():
+    class DailyQuota(Exception):
+        code = 429
+
+    class OutOfQuota:
+        def generate_call(self, prompt):
+            raise DailyQuota("GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+
+    result = Worker(OutOfQuota(), retries=2).answer("task", PART, ["A"])
+    assert result["attempts"] == 1
+    assert not result["ok"]

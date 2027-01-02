@@ -3,7 +3,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from agentjudge.llm import DEFAULT_MODEL, GeminiClient, call_cost, main, parse_json
+from agentjudge.llm import (
+    DEFAULT_MODEL,
+    GeminiClient,
+    call_cost,
+    is_daily_quota,
+    main,
+    parse_json,
+)
 
 
 class FakeModels:
@@ -115,6 +122,40 @@ def test_only_retries_errors_that_can_clear(code, tries):
     with pytest.raises(CodedError):
         llm.generate("q")
     assert models.tries == tries
+
+
+DAILY = "429 RESOURCE_EXHAUSTED GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+
+
+@pytest.mark.parametrize(
+    "message, daily",
+    [(DAILY, True), ("429 GenerateRequestsPerMinutePerProjectPerModel-FreeTier", False)],
+)
+def test_is_daily_quota(message, daily):
+    assert is_daily_quota(Exception(message)) is daily
+
+
+class DailyQuota(Exception):
+    code = 429
+
+
+class OutOfQuota:
+    def __init__(self):
+        self.tries = 0
+
+    def generate_content(self, model, contents):
+        self.tries += 1
+        raise DailyQuota(DAILY)
+
+
+def test_daily_quota_is_not_retried():
+    waits = []
+    models = OutOfQuota()
+    llm = GeminiClient(client=SimpleNamespace(models=models), sleep=waits.append)
+    with pytest.raises(DailyQuota):
+        llm.generate("q")
+    assert models.tries == 1
+    assert waits == []
 
 
 @pytest.mark.parametrize(
